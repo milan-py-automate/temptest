@@ -2,63 +2,82 @@
 <html lang="hi">
 <head>
   <meta charset="UTF-8">
-  <title>सीधा मंडी भाव डेटा</title>
+  <title>गूगल शीट लाइव मंडी डैशबोर्ड</title>
   <style>
-    body { font-family: sans-serif; padding: 20px; background: #f4f7f6; }
-    .container { max-width: 950px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; }
+    body { font-family: sans-serif; background: #f4f7f6; padding: 20px; }
+    .box { max-width: 1000px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
     h2 { text-align: center; color: #1b5e20; }
-    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    input { width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 15px; }
+    table { width: 100%; border-collapse: collapse; }
     th, td { padding: 10px; border-bottom: 1px solid #ddd; text-align: left; }
     th { background: #2e7d32; color: white; }
-    #status { text-align: center; font-weight: bold; margin: 10px 0; }
+    tr:hover { background: #f1f8e9; }
+    #status { text-align: center; font-weight: bold; margin-bottom: 10px; color: #1b5e20; }
   </style>
 </head>
 <body>
 
-<div class="container">
-  <h2>ताज़ा मंडी भाव (सीधा संपर्क)</h2>
-  <div id="status">डेटा लोड हो रहा है...</div>
+<div class="box">
+  <h2>ताज़ा मंडी भाव (गूगल शीट से लाइव)</h2>
+  <input type="text" id="search" onkeyup="filterTable()" placeholder="राज्य, जिला, मंडी या फसल का नाम लिखकर तुरंत खोजें...">
+  <div id="status">गूगल शीट से डेटा लोड हो रहा है...</div>
+
   <table>
-    <thead>
-      <tr>
-        <th>राज्य</th>
-        <th>जिला</th>
-        <th>मंडी</th>
-        <th>फसल</th>
-        <th>न्यूनतम (₹)</th>
-        <th>अधिकतम (₹)</th>
-        <th>औसत (₹)</th>
-      </tr>
-    </thead>
+    <thead id="tableHead"></thead>
     <tbody id="tableBody"></tbody>
   </table>
 </div>
 
 <script>
-  const url = "https://data.gov.in";
+  // कदम २ में कॉपी किया गया अपनी गूगल शीट का सीएसवी लिंक यहाँ पेस्ट करें
+  const SHEET_CSV_URL = "यहाँ_अपना_गूगल_शीट_का_लिंक_पेस्ट_करें";
 
-  fetch(url)
-    .then(response => response.json())
-    .then(data => {
-      const records = data.records;
-      document.getElementById("status").innerText = "कुल " + records.length + " भाव प्राप्त हुए।";
-      let html = "";
-      records.forEach(item => {
-        html += `<tr>
-          <td>${item.state}</td>
-          <td>${item.district}</td>
-          <td>${item.market}</td>
-          <td><b>${item.commodity}</b></td>
-          <td>₹ ${item.min_price}</td>
-          <td>₹ ${item.max_price}</td>
-          <td><b>₹ ${item.modal_price}</b></td>
-        </tr>`;
-      });
-      document.getElementById("tableBody").innerHTML = html;
-    })
-    .catch(err => {
-      document.getElementById("status").innerText = "त्रुटि: सर्वर ने सीधा अनुरोध रोक दिया है (" + err.message + ")";
-    });
+  async function loadSheetData() {
+    const status = document.getElementById("status");
+    try {
+      const response = await fetch(SHEET_CSV_URL);
+      const csvText = await response.text();
+      
+      const rows = csvText.split("\n").map(row => row.split(","));
+      if (rows.length < 2) {
+        status.innerText = "शीट में डेटा नहीं मिला। कृपया लिंक की जाँच करें।";
+        return;
+      }
+
+      status.innerText = "सफलता! गूगल शीट से " + (rows.length - 1) + " ताज़ा रिकॉर्ड लोड हो गए हैं।";
+      
+      // तालिका का शीर्षक बनाएँ
+      let headHTML = "<tr>";
+      rows[0].forEach(col => headHTML += "<th>" + col.replace(/"/g, "") + "</th>");
+      headHTML += "</tr>";
+      document.getElementById("tableHead").innerHTML = headHTML;
+
+      // तालिका की पंक्तियाँ भरें
+      let bodyHTML = "";
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i].length > 1) {
+          bodyHTML += "<tr>";
+          rows[i].forEach(cell => bodyHTML += "<td>" + cell.replace(/"/g, "") + "</td>");
+          bodyHTML += "</tr>";
+        }
+      }
+      document.getElementById("tableBody").innerHTML = bodyHTML;
+
+    } catch (e) {
+      status.innerText = "त्रुटि: गूगल शीट से डेटा नहीं आ सका। लिंक की जाँच करें।";
+    }
+  }
+
+  function filterTable() {
+    const query = document.getElementById("search").value.toLowerCase();
+    const trs = document.getElementById("tableBody").getElementsByTagName("tr");
+    for (let i = 0; i < trs.length; i++) {
+      const rowText = trs[i].innerText.toLowerCase();
+      trs[i].style.display = rowText.indexOf(query) > -1 ? "" : "none";
+    }
+  }
+
+  window.onload = loadSheetData;
 </script>
 
 </body>
