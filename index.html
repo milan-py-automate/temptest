@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <title>सीधा मंडी भाव डेटा</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; background: #f4f7f6; }
+    .container { max-width: 950px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; }
+    h2 { text-align: center; color: #1b5e20; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { padding: 10px; border-bottom: 1px solid #ddd; text-align: left; }
+    th { background: #2e7d32; color: white; }
+    #status { text-align: center; font-weight: bold; margin: 10px 0; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h2>ताज़ा मंडी भाव (सीधा संपर्क)</h2>
+  <div id="status">डेटा लोड हो रहा है...</div>
+  <table>
+    <thead>
+      <tr>
+        <th>राज्य</th>
+        <th>जिला</th>
+        <th>मंडी</th>
+        <th>फसल</th>
+        <th>न्यूनतम (₹)</th>
+        <th>अधिकतम (₹)</th>
+        <th>औसत (₹)</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+</div>
+
+<script>
+  const url = "https://data.gov.in";
+
+  fetch(url)
+    .then(response => response.json())
+    .then(data => {
+      const records = data.records;
+      document.getElementById("status").innerText = "कुल " + records.length + " भाव प्राप्त हुए।";
+      let html = "";
+      records.forEach(item => {
+        html += `<tr>
+          <td>${item.state}</td>
+          <td>${item.district}</td>
+          <td>${item.market}</td>
+          <td><b>${item.commodity}</b></td>
+          <td>₹ ${item.min_price}</td>
+          <td>₹ ${item.max_price}</td>
+          <td><b>₹ ${item.modal_price}</b></td>
+        </tr>`;
+      });
+      document.getElementById("tableBody").innerHTML = html;
+    })
+    .catch(err => {
+      document.getElementById("status").innerText = "त्रुटि: सर्वर ने सीधा अनुरोध रोक दिया है (" + err.message + ")";
+    });
+</script>
+
+</body>
+</html>
