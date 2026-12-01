@@ -2,82 +2,166 @@
 <html lang="hi">
 <head>
   <meta charset="UTF-8">
-  <title>गूगल शीट लाइव मंडी डैशबोर्ड</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>लाइव मंडी भाव डैशबोर्ड</title>
   <style>
-    body { font-family: sans-serif; background: #f4f7f6; padding: 20px; }
-    .box { max-width: 1000px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-    h2 { text-align: center; color: #1b5e20; }
-    input { width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 15px; }
-    table { width: 100%; border-collapse: collapse; }
+    body { font-family: sans-serif; background: #f0f4f3; padding: 20px; color: #222; }
+    .box { max-width: 1050px; margin: auto; background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    h2 { text-align: center; color: #1b5e20; margin-top: 0; }
+    .controls { display: flex; gap: 10px; justify-content: center; margin-bottom: 15px; flex-wrap: wrap; }
+    input, select, button { padding: 10px 14px; font-size: 15px; border-radius: 6px; border: 1px solid #ccc; }
+    input { min-width: 240px; }
+    button { background: #2e7d32; color: white; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #1b5e20; }
+    .btn-blue { background: #0277bd; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
     th, td { padding: 10px; border-bottom: 1px solid #ddd; text-align: left; }
     th { background: #2e7d32; color: white; }
     tr:hover { background: #f1f8e9; }
-    #status { text-align: center; font-weight: bold; margin-bottom: 10px; color: #1b5e20; }
+    .msg { text-align: center; font-weight: bold; margin: 12px 0; color: #1b5e20; }
   </style>
 </head>
 <body>
 
 <div class="box">
-  <h2>ताज़ा मंडी भाव (गूगल शीट से लाइव)</h2>
-  <input type="text" id="search" onkeyup="filterTable()" placeholder="राज्य, जिला, मंडी या फसल का नाम लिखकर तुरंत खोजें...">
-  <div id="status">गूगल शीट से डेटा लोड हो रहा है...</div>
+  <h2>ताज़ा मंडी भाव (स्वचालित लाइव डैशबोर्ड)</h2>
+  
+  <div class="controls">
+    <select id="stateSelect" onchange="loadLiveMandi()">
+      <option value="">पूरा भारत (सभी राज्य)</option>
+      <option value="Gujarat">गुजरात</option>
+      <option value="Maharashtra">महाराष्ट्र</option>
+      <option value="Rajasthan">राजस्थान</option>
+      <option value="Madhya Pradesh">मध्य प्रदेश</option>
+      <option value="Uttar Pradesh">उत्तर प्रदेश</option>
+    </select>
+
+    <input type="text" id="searchBox" onkeyup="filterLiveTable()" placeholder="मंडी, जिला या फसल का नाम लिखें...">
+    <button onclick="loadLiveMandi()">ताज़ा भाव लाएँ</button>
+    <button class="btn-blue" onclick="exportExcel()">एक्सेल डाउनलोड करें</button>
+  </div>
+
+  <div id="status" class="msg">ताज़ा भाव लोड हो रहे हैं, कृपया प्रतीक्षा करें...</div>
 
   <table>
-    <thead id="tableHead"></thead>
-    <tbody id="tableBody"></tbody>
+    <thead>
+      <tr>
+        <th>राज्य</th>
+        <th>जिला</th>
+        <th>मंडी</th>
+        <th>फसल / जिंस</th>
+        <th>किस्म</th>
+        <th>न्यूनतम (₹)</th>
+        <th>अधिकतम (₹)</th>
+        <th>औसत (₹)</th>
+        <th>दिनांक</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
   </table>
 </div>
 
 <script>
-  // कदम २ में कॉपी किया गया अपनी गूगल शीट का सीएसवी लिंक यहाँ पेस्ट करें
-  const SHEET_CSV_URL = "यहाँ_अपना_गूगल_शीट_का_लिंक_पेस्ट_करें";
+  var allRecords = [];
 
-  async function loadSheetData() {
-    const status = document.getElementById("status");
-    try {
-      const response = await fetch(SHEET_CSV_URL);
-      const csvText = await response.text();
-      
-      const rows = csvText.split("\n").map(row => row.split(","));
-      if (rows.length < 2) {
-        status.innerText = "शीट में डेटा नहीं मिला। कृपया लिंक की जाँच करें।";
-        return;
-      }
+  async function loadLiveMandi() {
+    var state = document.getElementById("stateSelect").value;
+    var status = document.getElementById("status");
+    var rows = document.getElementById("rows");
 
-      status.innerText = "सफलता! गूगल शीट से " + (rows.length - 1) + " ताज़ा रिकॉर्ड लोड हो गए हैं।";
-      
-      // तालिका का शीर्षक बनाएँ
-      let headHTML = "<tr>";
-      rows[0].forEach(col => headHTML += "<th>" + col.replace(/"/g, "") + "</th>");
-      headHTML += "</tr>";
-      document.getElementById("tableHead").innerHTML = headHTML;
+    status.style.color = "#1b5e20";
+    status.innerText = "कृपया प्रतीक्षा करें, सरकारी सर्वर से लाइव डेटा लाया जा रहा है...";
+    rows.innerHTML = "";
 
-      // तालिका की पंक्तियाँ भरें
-      let bodyHTML = "";
-      for (let i = 1; i < rows.length; i++) {
-        if (rows[i].length > 1) {
-          bodyHTML += "<tr>";
-          rows[i].forEach(cell => bodyHTML += "<td>" + cell.replace(/"/g, "") + "</td>");
-          bodyHTML += "</tr>";
+    var base = "https://data.gov.in";
+    var key = "?api-key=579b464db66ec23bdd000001ad6324b964574eca65f4bddc1f3729a3";
+    var query = "&format=json&limit=200";
+    if (state !== "") {
+      query += "&filters[state.keyword]=" + encodeURIComponent(state);
+    }
+
+    var targetUrl = base + key + query;
+
+    // ब्राउज़र सुरक्षा रोक से बचने के लिए स्वचालित रास्ते
+    var routes = [
+      targetUrl,
+      "https://allorigins.win" + encodeURIComponent(targetUrl),
+      "https://corsproxy.io?" + encodeURIComponent(targetUrl)
+    ];
+
+    for (var i = 0; i < routes.length; i++) {
+      try {
+        var response = await fetch(routes[i]);
+        var textData = await response.text();
+        
+        // जाँचें कि सर्वर ने वेब पेज के बजाय असली डेटा भेजा है या नहीं
+        if (textData.trim().startsWith("{")) {
+          var jsonData = JSON.parse(textData);
+          if (jsonData && jsonData.records) {
+            allRecords = jsonData.records;
+            renderLiveTable(allRecords);
+            return;
+          }
         }
+      } catch (err) {
+        // अगला रास्ता आज़माएँ
       }
-      document.getElementById("tableBody").innerHTML = bodyHTML;
-
-    } catch (e) {
-      status.innerText = "त्रुटि: गूगल शीट से डेटा नहीं आ सका। लिंक की जाँच करें।";
     }
+
+    status.style.color = "#b71c1c";
+    status.innerText = "आपका ब्राउज़र लोकल फ़ाइल को रोक रहा है। कृपया इसे 'वीएस कोड लाइव सर्वर' से खोलें।";
   }
 
-  function filterTable() {
-    const query = document.getElementById("search").value.toLowerCase();
-    const trs = document.getElementById("tableBody").getElementsByTagName("tr");
-    for (let i = 0; i < trs.length; i++) {
-      const rowText = trs[i].innerText.toLowerCase();
-      trs[i].style.display = rowText.indexOf(query) > -1 ? "" : "none";
+  function renderLiveTable(list) {
+    var status = document.getElementById("status");
+    var rows = document.getElementById("rows");
+    rows.innerHTML = "";
+
+    if (list.length === 0) {
+      status.innerText = "इस राज्य के लिए आज कोई रिकॉर्ड नहीं मिला। 'पूरा भारत' चुनकर देखें।";
+      return;
     }
+
+    status.innerText = "सफलता! कुल " + list.length + " मंडियों के लाइव भाव दिखाए जा रहे हैं।";
+    list.forEach(function(item) {
+      rows.innerHTML += "<tr>" +
+        "<td>" + (item.state || "-") + "</td>" +
+        "<td>" + (item.district || "-") + "</td>" +
+        "<td>" + (item.market || "-") + "</td>" +
+        "<td><strong>" + (item.commodity || "-") + "</strong></td>" +
+        "<td>" + (item.variety || "-") + "</td>" +
+        "<td>₹ " + (item.min_price || "0") + "</td>" +
+        "<td>₹ " + (item.max_price || "0") + "</td>" +
+        "<td><strong>₹ " + (item.modal_price || "0") + "</strong></td>" +
+        "<td>" + (item.arrival_date || "-") + "</td>" +
+        "</tr>";
+    });
   }
 
-  window.onload = loadSheetData;
+  function filterLiveTable() {
+    var q = document.getElementById("searchBox").value.toLowerCase();
+    var filtered = allRecords.filter(function(item) {
+      return (item.district && item.district.toLowerCase().indexOf(q) > -1) ||
+             (item.market && item.market.toLowerCase().indexOf(q) > -1) ||
+             (item.commodity && item.commodity.toLowerCase().indexOf(q) > -1);
+    });
+    renderLiveTable(filtered);
+  }
+
+  function exportExcel() {
+    if (allRecords.length === 0) return alert("डाउनलोड करने के लिए डेटा लोड होने दें।");
+    var csv = "State,District,Market,Commodity,Variety,Min_Price,Max_Price,Modal_Price,Date\n";
+    allRecords.forEach(function(r) {
+      csv += '"' + r.state + '","' + r.district + '","' + r.market + '","' + r.commodity + '","' + r.variety + '",' + r.min_price + ',' + r.max_price + ',' + r.modal_price + ',"' + r.arrival_date + '"\n';
+    });
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "live_mandi_bhav.csv";
+    a.click();
+  }
+
+  window.onload = loadLiveMandi;
 </script>
 
 </body>
